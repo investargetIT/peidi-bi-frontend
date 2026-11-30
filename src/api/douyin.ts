@@ -407,6 +407,30 @@ export const getDyAssessment = (params: {
   );
 };
 
+/**
+ * 抖音详细数据汇总·下载 Excel（订单明细级，列序对齐人工表模板「抖音数据模板.xlsx」）。
+ * 单月约 18 万行，后端流式写出，只提供下载不提供分页展示。
+ * 注意：responseType=blob，返回的是文件二进制而非 JSON。
+ */
+export const downloadDyDetailSummary = (params: {
+  startDate: string;
+  endDate: string;
+  configId: number | string;
+  [property: string]: any;
+}) => {
+  return http.request(
+    "get",
+    commonUrlApi("/oms/wdt/order-detail/detail-summary/download"),
+    {
+      params,
+      responseType: "blob"
+    },
+    {
+      timeout: 1000 * 60 * 10
+    }
+  );
+};
+
 /** 达人合同结算规则类型：固定费率 / 阶梯档位 / 人工比值 */
 export type DyContractRuleType = "FIXED" | "TIERED" | "MANUAL";
 
