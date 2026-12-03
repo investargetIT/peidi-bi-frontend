@@ -226,6 +226,31 @@ const latestField = (row: any, key: string) => {
     : value;
 };
 
+/** 取指定月份（YYYY-MM）的合同行；没有该月行时返回 null */
+const monthRow = (row: any, month: string) => {
+  const list = Array.isArray(row?.contractList) ? row.contractList : [];
+  return (
+    list.find(
+      (item: any) => String(item?.executionDate || "").slice(0, 7) === month
+    ) || null
+  );
+};
+
+/**
+ * 列表列按「所选月份」取值：优先取该月合同行，
+ * 该月没有行时才回落到最新一行（避免月初把下月的继承行当成当月状态）。
+ */
+const monthField = (row: any, key: string) => {
+  const target = monthRow(row, settleMonth.value);
+  if (target) {
+    const value = target[key];
+    if (value !== undefined && value !== null && value !== "") {
+      return value;
+    }
+  }
+  return latestField(row, key);
+};
+
 // 当前编辑的月份行
 const settleRowClassName = ({ row }: any) =>
   row?.dataReady === false ? "settle-row-unready" : "";
@@ -892,7 +917,7 @@ onMounted(() => {
             v-model="settleMonth"
             type="month"
             value-format="YYYY-MM"
-            placeholder="结算月份"
+            placeholder="查看/结算月份"
             :clearable="false"
             class="settle-month"
           />
@@ -1003,23 +1028,37 @@ onMounted(() => {
             </div>
           </template>
         </el-table-column>
-        <el-table-column label="结算规则" min-width="180" show-overflow-tooltip>
+        <el-table-column
+          :label="`${settleMonth} 结算规则`"
+          min-width="180"
+          show-overflow-tooltip
+        >
           <template #default="{ row }">
-            {{ latestField(row, "settlementRule") || "-" }}
+            {{ monthField(row, "settlementRule") || "-" }}
           </template>
         </el-table-column>
-        <el-table-column label="比值" width="100">
+        <el-table-column :label="`${settleMonth} 比值`" width="120">
           <template #default="{ row }">
-            {{ formatRatio(latestField(row, "ratio")) }}
+            {{ formatRatio(monthField(row, "ratio")) }}
           </template>
         </el-table-column>
-        <el-table-column label="状态" width="160">
+        <el-table-column :label="`${settleMonth} 状态`" width="180">
           <template #default="{ row }">
             <el-tag
-              :type="getRuleStatus(latestField(row, 'ruleStatus')).type"
+              :type="getRuleStatus(monthField(row, 'ruleStatus')).type"
               size="small"
             >
-              {{ getRuleStatus(latestField(row, "ruleStatus")).label }}
+              {{ getRuleStatus(monthField(row, "ruleStatus")).label }}
+            </el-tag>
+            <!-- 该月没有合同行，回落到最新一行展示 -->
+            <el-tag
+              v-if="!monthRow(row, settleMonth)"
+              type="info"
+              effect="plain"
+              size="small"
+              class="ml-[6px]"
+            >
+              无本月行
             </el-tag>
             <!-- 当前结算月份仍有未结算的月份行，提示需结算才生效 -->
             <el-tag
