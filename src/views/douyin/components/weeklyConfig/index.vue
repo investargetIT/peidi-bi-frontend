@@ -1,7 +1,11 @@
 <script setup lang="ts">
 import { ref, reactive, computed, onMounted } from "vue";
 import { ElMessage } from "element-plus";
-import { postDyWeeklyConfigSave, getDyWeeklyConfigList } from "@/api/douyin";
+import {
+  postDyWeeklyConfigSave,
+  getDyWeeklyConfigList,
+  getDyShopTargetList
+} from "@/api/douyin";
 import { Plus, Edit, Refresh, QuestionFilled } from "@element-plus/icons-vue";
 
 defineOptions({ name: "WeeklyConfig" });
@@ -57,6 +61,11 @@ const resolveDetail = (row: ConfigListItem) => {
 // 用列表项的计算参数填充表单（自营达人ID + 各比例，不含 id/名称/月份）
 const fillParamsFromConfig = (row: ConfigListItem) => {
   const detail = resolveDetail(row);
+  formData.configType =
+    detail.configType === "ASSESSMENT" ? "ASSESSMENT" : "NORMAL";
+  formData.selfOperatedShops = detail.selfOperatedShops
+    ? [...detail.selfOperatedShops]
+    : [];
   formData.selfOperatedInfluencerIds = detail.selfOperatedInfluencerIds
     ? [...detail.selfOperatedInfluencerIds]
     : [];
@@ -101,6 +110,7 @@ const editConfig = (row: ConfigListItem) => {
 
 onMounted(() => {
   loadConfigList();
+  loadShopOptions();
 });
 
 // 查看自营达人ID详情
@@ -118,6 +128,13 @@ const defaultForm = () => ({
   id: null as number | null,
   configName: "",
   yearMonth: "",
+  // 配置类型：NORMAL-正常（周报/利润表）、ASSESSMENT-考核（抖音考核/详细数据汇总）
+  configType: "NORMAL" as "NORMAL" | "ASSESSMENT",
+  // 考核口径自营店铺：只有这些店铺里的名单内达人（或空达人）才算自营
+  selfOperatedShops: [
+    "杭州-抖音-meatyway爵宴宠物食品旗舰店",
+    "杭州-抖音-爵宴旗舰店"
+  ] as string[],
   selfOperatedInfluencerIds: [
     "1143971292653752",
     "2159871682941675",
@@ -154,6 +171,27 @@ const clearAllInfluencerIds = () => {
   formData.selfOperatedInfluencerIds = [];
 };
 
+// 考核口径·自营店铺（仅 configType=ASSESSMENT 时可编辑，从店铺清单里选择，不允许手工输入）
+const shopOptions = ref<string[]>([]);
+const loadShopOptions = async () => {
+  try {
+    const res: any = await getDyShopTargetList();
+    let list = res;
+    if (res && res.success && res.data !== undefined) list = res.data;
+    else if (res && res.data !== undefined) list = res.data;
+    const names = (Array.isArray(list) ? list : [])
+      // 只保留杭州的抖音店铺：上海各店、C店、海外店等不参与自营口径
+      .filter((it: any) => String(it?.platform || "").includes("抖音"))
+      .filter((it: any) => String(it?.wdtName || "").startsWith("杭州-抖音-"))
+      .map((it: any) => it?.wdtName)
+      .filter((n: any) => typeof n === "string" && n.trim() !== "");
+    // 去重并排序，供下拉展示
+    shopOptions.value = Array.from(new Set(names)).sort() as string[];
+  } catch (error) {
+    console.error("加载店铺清单失败:", error);
+  }
+};
+
 // 达人ID批量编辑
 const batchDialogVisible = ref(false);
 const batchIdsText = ref("");
@@ -187,6 +225,12 @@ const saveConfig = async () => {
     const payload: any = {
       configName: formData.configName.trim(),
       yearMonth: formData.yearMonth,
+      configType: formData.configType,
+      // 只有考核配置才带自营店铺；正常配置不带，避免影响周报/利润表
+      selfOperatedShops:
+        formData.configType === "ASSESSMENT"
+          ? formData.selfOperatedShops
+          : null,
       selfOperatedInfluencerIds: formData.selfOperatedInfluencerIds,
       taxRate: formData.taxRate,
       logisticsRatio1: formData.logisticsRatio1,
@@ -256,6 +300,18 @@ const saveConfig = async () => {
         <el-table-column prop="date" label="配置月份" min-width="100">
           <template #default="{ row }">
             {{ (row.date || "").slice(0, 7) }}
+          </template>
+        </el-table-column>
+        <el-table-column label="类型" width="90" align="center">
+          <template #default="{ row }">
+            <el-tag
+              v-if="row.config?.configType === 'ASSESSMENT'"
+              type="warning"
+              size="small"
+            >
+              考核
+            </el-tag>
+            <el-tag v-else size="small">正常</el-tag>
           </template>
         </el-table-column>
         <el-table-column label="自营达人" min-width="120">
@@ -330,6 +386,44 @@ const saveConfig = async () => {
             placeholder="选择月份"
             value-format="YYYY-MM"
           />
+        </el-form-item>
+        <el-form-item label="配置类型">
+          <el-radio-group v-model="formData.configType">
+            <el-radio-button label="NORMAL">正常</el-radio-button>
+            <el-radio-button label="ASSESSMENT">考核</el-radio-button>
+          </el-radio-group>
+          <el-tooltip
+            content="正常：周报/利润表用；考核：抖音考核、详细数据汇总用，可额外指定自营店铺"
+            placement="top"
+            class="ml-[6px]"
+          >
+            <el-icon color="#909399"><QuestionFilled /></el-icon>
+          </el-tooltip>
+        </el-form-item>
+        <el-form-item
+          v-if="formData.configType === 'ASSESSMENT'"
+          label="自营店铺"
+        >
+          <div class="influencer-input-wrapper">
+            <el-select
+              v-model="formData.selfOperatedShops"
+              multiple
+              filterable
+              clearable
+              placeholder="从下拉选择自营店铺（不可手工输入）"
+              style="width: 480px"
+            >
+              <el-option
+                v-for="shop in shopOptions"
+                :key="shop"
+                :label="shop"
+                :value="shop"
+              />
+            </el-select>
+            <div class="hint-text">
+              只有这些店铺里的「自营达人ID」（或空达人ID）才算自营，其余一律达播
+            </div>
+          </div>
         </el-form-item>
         <el-form-item label="自营达人ID">
           <div class="influencer-input-wrapper">
@@ -563,6 +657,14 @@ const saveConfig = async () => {
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
+  margin-bottom: 6px;
+}
+
+.hint-text {
+  margin-top: 4px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: #909399;
 }
 
 .ids-detail-list {

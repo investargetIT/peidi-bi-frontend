@@ -431,6 +431,14 @@ export const downloadDyDetailSummary = (params: {
   );
 };
 
+/**
+ * 店铺清单（orders_shoptarget）：用于费用配置里「自营店铺」下拉选择。
+ * 返回字段含 platform（渠道）与 wdtName（旺店通店铺名，与报表口径一致）。
+ */
+export const getDyShopTargetList = () => {
+  return http.request("get", commonUrlApi("/oms/finance/shop/page"));
+};
+
 /** 达人合同结算规则类型：固定费率 / 阶梯档位 / 人工比值 */
 export type DyContractRuleType = "FIXED" | "TIERED" | "MANUAL";
 

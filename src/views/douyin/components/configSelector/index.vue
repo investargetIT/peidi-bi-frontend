@@ -12,6 +12,10 @@ interface ConfigDetail {
   id?: number;
   configName?: string;
   yearMonth?: string;
+  /** 配置类型：NORMAL-正常 / ASSESSMENT-考核 */
+  configType?: string;
+  /** 考核口径自营店铺 */
+  selfOperatedShops?: string[];
   selfOperatedInfluencerIds?: string[];
   taxRate?: number;
   logisticsRatio1?: number;
@@ -278,6 +282,32 @@ const detailRows: { key: string; label: string }[] = [
             }}
           </el-descriptions-item>
         </el-descriptions>
+        <div class="detail-section-title mt-[12px]">
+          配置类型：{{
+            configDetail.configType === "ASSESSMENT" ? "考核" : "正常"
+          }}
+        </div>
+        <div
+          v-if="
+            configDetail.configType === 'ASSESSMENT' &&
+            configDetail.selfOperatedShops &&
+            configDetail.selfOperatedShops.length
+          "
+        >
+          <div class="detail-section-title mt-[12px]">
+            自营店铺（{{ configDetail.selfOperatedShops.length }}）
+          </div>
+          <div class="detail-ids-box">
+            <el-tag
+              v-for="shop in configDetail.selfOperatedShops"
+              :key="shop"
+              size="small"
+              class="detail-id-tag"
+            >
+              {{ shop }}
+            </el-tag>
+          </div>
+        </div>
         <div class="detail-section-title mt-[12px]">
           自营达人ID（{{
             configDetail.selfOperatedInfluencerIds?.length || 0
