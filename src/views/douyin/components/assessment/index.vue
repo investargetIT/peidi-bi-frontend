@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, reactive, computed } from "vue";
+import { ref, reactive, computed, watch } from "vue";
 import { ElMessage } from "element-plus";
 import { getDyAssessment } from "@/api/douyin";
 import dayjs from "dayjs";
@@ -17,7 +17,7 @@ const formData = reactive({
   yearMonth: defaultMonth
 });
 
-// 配置 id（与其它 tab 共享，存 localStorage；非数字视为未选）
+// 配置 id（与其它 tab 共享，存 localStorage；非数字视为未选）—— 考核配置：决定自营/达播分组
 const configId = ref<number | string | null>(
   (() => {
     const raw = localStorage.getItem("douyin-active-config");
@@ -26,6 +26,25 @@ const configId = ref<number | string | null>(
     return Number.isNaN(num) ? null : num;
   })()
 );
+
+// 佣金配置 id —— 正常配置：决定佣金金额（与周报/三张利润表同源）。
+// 不单独选时回落到考核配置（后端也做同样回落，这里只是让界面更明确）。
+const COMMISSION_CONFIG_KEY = "douyin-assessment-commission-config";
+const commissionConfigId = ref<number | string | null>(
+  (() => {
+    const raw = localStorage.getItem(COMMISSION_CONFIG_KEY);
+    if (!raw) return null;
+    const num = Number(raw);
+    return Number.isNaN(num) ? null : num;
+  })()
+);
+watch(commissionConfigId, val => {
+  if (val === null || val === undefined || val === "") {
+    localStorage.removeItem(COMMISSION_CONFIG_KEY);
+  } else {
+    localStorage.setItem(COMMISSION_CONFIG_KEY, String(val));
+  }
+});
 
 // 表格数据（接口返回全量数组）
 const tableData = ref<any[]>([]);
@@ -112,14 +131,16 @@ const loadData = async () => {
     configId.value === undefined ||
     configId.value === ""
   ) {
-    ElMessage.warning("请先选择费用配置");
+    ElMessage.warning("请先选择考核配置");
     return;
   }
   loading.value = true;
   try {
     const res: any = await getDyAssessment({
       yearMonth: formData.yearMonth,
-      configId: configId.value
+      configId: configId.value,
+      // 佣金口径用正常配置；未选时不传，后端回落到考核配置
+      commissionConfigId: commissionConfigId.value || undefined
     });
     const data = extractRows(res);
     // 按 店铺 → 自营/达播 → 流量来源 排序，与人工表行序一致
@@ -237,8 +258,13 @@ const exportToExcel = async () => {
             class="month-picker"
           />
         </el-form-item>
-        <el-form-item label="费用配置">
+        <el-form-item label="考核配置">
           <ConfigSelector v-model="configId" />
+          <span class="config-hint">决定自营/达播分组</span>
+        </el-form-item>
+        <el-form-item label="佣金配置">
+          <ConfigSelector v-model="commissionConfigId" />
+          <span class="config-hint">决定佣金金额，与周报/利润表一致</span>
         </el-form-item>
         <el-form-item>
           <el-button type="primary" :loading="loading" @click="handleSearch">
@@ -384,6 +410,12 @@ const exportToExcel = async () => {
   display: flex;
   justify-content: flex-end;
   margin-top: 16px;
+}
+
+.config-hint {
+  margin-left: 8px;
+  font-size: 12px;
+  color: #909399;
 }
 
 :deep(.el-table) {
