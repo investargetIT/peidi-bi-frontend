@@ -388,11 +388,19 @@ export const getShopProfit = (params: {
  * 抖音考核 —— 按 月 返回 店铺×自营达播(考核口径)×流量来源 的考核数据（全量数组，前端自行分页/排序）。
  * 与周报/利润表同源取数，差异：①自营/达播按考核口径重新区分 ②千川投流按对应项目销售额分摊。
  * 返回每月每店固定 8 行（4 流量来源 × 自营/达播，含全 0 行）。
+ *
+ * 双配置：
+ * - configId      考核配置 —— 决定自营/达播分组（哪些店铺算自营）
+ * - commissionConfigId 正常配置 —— 决定佣金金额（自营达人名单），与周报/三张利润表同源；
+ *                  不传时后端回落到 configId
  */
 export const getDyAssessment = (params: {
   /** 月份 yyyy-MM */
   yearMonth: string;
+  /** 考核配置 id（决定自营/达播分组） */
   configId: number | string;
+  /** 正常配置 id（决定佣金口径，与周报/利润表一致） */
+  commissionConfigId?: number | string;
   [property: string]: any;
 }) => {
   return http.request(
